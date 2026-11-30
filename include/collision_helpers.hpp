@@ -38,7 +38,7 @@ inline GPU_HOST GPU_DEVICE float photoionProb(Electron* incident) {
 
 }
 
-inline GPU_HOST GPU_DEVICE double meanFreePath(rng_state_t& state) {
+inline GPU_DEVICE double meanFreePath(rng_state_t& state) {
 
     double K1 = constants::K1 * 0.2 * InitConditions::ambient_pressure;
     double K2 = constants::K2 * 0.2 * InitConditions::ambient_pressure;
@@ -46,8 +46,6 @@ inline GPU_HOST GPU_DEVICE double meanFreePath(rng_state_t& state) {
     double gamma = constants::gamma1 + (rand_float(state) * (constants::gamma2 - constants::gamma1));
     double exponent = (gamma - constants::gamma1) / (constants::gamma2 - constants::gamma1);
     double mfp = K1 * pow((K2 / K1), exponent);
-
-    //printf("Got K1 %f K2 %f gamma %f gamma1 %f gamma2 %f and exponent %f and mfp %f \n ", K1, K2, gamma, constants::gamma1, constants::gamma2, exponent, mfp);
 
     return mfp;
 
