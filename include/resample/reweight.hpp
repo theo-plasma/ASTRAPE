@@ -42,7 +42,7 @@ namespace Reweight {
                     
                     if (cell_idx >= 0 && cell_idx < ncells) {
                         atomicAdd(&cell_counts[cell_idx], 1);
-                        atomicAdd(&cell_weights[cell_idx], data.weight[i]);
+                        GPU_ATOMIC_ADD_LONG(&(cell_weights[cell_idx]), data.weight[i]);
                     }
                 }
 
@@ -200,8 +200,9 @@ namespace Reweight {
     namespace Permutation {
         
         GPU_KERNEL void add_cell_particles(Cell cell, size_t* permutation, 
-            size_t* selected_indices, int* perm_counter, int* sel_counter) {
-            int tid = threadIdx.x;
+            bool* is_selected, int* perm_counter) {
+
+            int tid = blockIdx.x * blockDim.x + threadIdx.x;
             if (tid >= cell.count) return;
 
             size_t idx = cell.particle_indices[tid];
@@ -209,27 +210,17 @@ namespace Reweight {
             int perm_pos = atomicAdd(perm_counter, 1);
             permutation[perm_pos] = idx;
 
-            int sel_pos = atomicAdd(sel_counter, 1);
-            selected_indices[sel_pos] = idx;
+            is_selected[idx] = true;
+
         }
 
         GPU_KERNEL void add_alive_non_cell_particles(ElectronDataPtrs data, 
-            size_t* permutation, size_t* selected_indices, int* perm_counter, 
-            size_t max, int* sel_counter) {
+            size_t* permutation, bool* is_selected, int* perm_counter, size_t max) { 
+            
             int i = blockIdx.x * blockDim.x + threadIdx.x;
             if (i >= max) return;
 
-            int sel_count = *sel_counter;
-
-            bool is_selected = false;
-            for (int j = 0; j < sel_count; j++) {
-                if (selected_indices[j] == i) {
-                    is_selected = true;
-                    break;
-                }
-            }
-
-            if (data.alive[i] && !is_selected) {
+            if (data.alive[i] && !is_selected[i]) {
                 int pos = atomicAdd(perm_counter, 1);
                 permutation[pos] = i;
             }
@@ -307,26 +298,20 @@ namespace Reweight {
             size_t* d_permutation = static_cast<size_t*>(GPU_MALLOC_MANAGED(max * sizeof(size_t)));
             GPU_MEMSET(d_permutation, 0, max * sizeof(size_t));
 
-            // Alloc array of indices
-            size_t* d_selected_indices = nullptr;
-            if (n_to_resample > 0) {
-                d_selected_indices = static_cast<size_t*>(GPU_MALLOC(n_to_resample * sizeof(size_t)));
-            }
+            // A flag per particle, is it in a selected sell
+            bool* d_is_selected = static_cast<bool*>(GPU_MALLOC(max * sizeof(bool)));
+            GPU_MEMSET(d_is_selected, 0, max * sizeof(bool));
 
             // Counter with current position in permutation array
             int* d_perm_counter = static_cast<int*>(GPU_MALLOC(sizeof(int)));
             GPU_MEMSET(d_perm_counter, 0, sizeof(int));
 
-            // Counter with current position in selected array
-            int* d_sel_counter = static_cast<int*>(GPU_MALLOC(sizeof(int)));
-            GPU_MEMSET(d_sel_counter, 0, sizeof(int));
-
             size_t counter = 0;
             // For each cell: add its particles into the permutation array
             for (int i = 0; i < ncell; i++) {
-                int threads = cells[i].count;
-                GPU_LAUNCH_KERNEL(add_cell_particles, 1, cfg.block, cfg.shmem, 0, 
-                    cells[i], d_permutation, d_selected_indices, d_perm_counter, d_sel_counter);
+                unsigned int blocks = (cells[i].count + cfg.block.x - 1) / cfg.block.x;
+                GPU_LAUNCH_KERNEL(add_cell_particles, blocks, cfg.block, cfg.shmem, 0, cells[i], d_permutation, 
+                    d_is_selected, d_perm_counter);
                 cells[i].start = counter; 
                 counter += cells[i].count;
                 cells[i].stop = counter;
@@ -335,7 +320,7 @@ namespace Reweight {
             // Then add the non-cell live particles
             cfg = make_launch_1d(max);
             GPU_LAUNCH_KERNEL(add_alive_non_cell_particles, cfg.grid, cfg.block, cfg.shmem, 0, 
-                data, d_permutation, d_selected_indices, d_perm_counter, max, d_sel_counter);
+                data, d_permutation, d_is_selected, d_perm_counter, max);
 
             // Then add the dead particles (at end of array)
             cfg = make_launch_1d(max);
@@ -354,9 +339,8 @@ namespace Reweight {
             }
 
             // Cleanup
-            GPU_FREE(d_selected_indices);
+            GPU_FREE(d_is_selected);
             GPU_FREE(d_perm_counter);
-            GPU_FREE(d_sel_counter);
 
             return d_permutation;
 

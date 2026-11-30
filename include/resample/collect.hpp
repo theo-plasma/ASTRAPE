@@ -417,7 +417,7 @@ namespace Collect {
         // Build ranges
         vector<pair<int, int>> ranges;
         int current = 0;
-        for (int i = 0; i < num_ranks; ++i) {
+        for (int i = 0; i < num_ranks; i++) {
             int next = current + block_counts[i];
             ranges.emplace_back(current, next);
             current = next;
@@ -441,7 +441,8 @@ namespace Collect {
 
         // Fill domain bounds
         for (int i = 0; i < num_ranks; i++) {
-            rank_boundaries[i] = block_ranges[i].first * InitConditions::cell_dx;
+            // Death by casting but helps fix segfault
+            rank_boundaries[i] = block_ranges[i].first * static_cast<double>(static_cast<float>(InitConditions::l_x / InitConditions::cell_x));
         }
         rank_boundaries[num_ranks] = total_blocks * InitConditions::cell_dx; // End of last block
 
@@ -483,6 +484,7 @@ namespace Collect {
             GPU_FREE(send_buffers[r].Ex);
             GPU_FREE(send_buffers[r].Ey);
             GPU_FREE(send_buffers[r].Ez);
+            GPU_FREE(send_buffers[r].remaining_time);
             GPU_FREE(send_buffers[r].weight);
             GPU_FREE(send_buffers[r].alive);
         

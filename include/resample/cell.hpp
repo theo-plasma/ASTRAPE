@@ -33,9 +33,9 @@ GPU_HOST GPU_DEVICE int cellID(double x, double y, double z, float dx, float dy,
     int Z = static_cast<int>(z / dz);
 
     // Ensure cell ID within valid range
-    X = min(max(X, 0), InitConditions::sizex - 1);
-    Y = min(max(Y, 0), InitConditions::sizey);
-    Z = min(max(Z, 0), InitConditions::sizez - 1);
+    X = min(max(X, 0), nx - 1);
+    Y = min(max(Y, 0), ny - 1);
+    Z = min(max(Z, 0), nz - 1);
 
     // Get 1D-array equivalent
     int cellID = X + Y * nx + Z * nx * ny;

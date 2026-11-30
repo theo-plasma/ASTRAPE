@@ -150,7 +150,7 @@ namespace gpu {
     }
 
     inline int gpu_backend_device_id(GPUDevice id) {
-        if (id == GPUDevice::CPU) return hipCpuDeviceId;
+        if (id == GPUDevice::CPU) return cudaCpuDeviceId;
 
         if (id == GPUDevice::GPU) {
             int dev;
@@ -464,7 +464,7 @@ namespace gpu {
         GPU_CHECK(stream_synchronize(s)); 
     }
 
-    inline void GPU_GET_DEVICE_COUNT(int d) {
+    inline void GPU_GET_DEVICE_COUNT(int& d) {
         GPU_CHECK(get_device_count(d));
     }
 
@@ -504,6 +504,15 @@ namespace gpu {
    __device__ inline unsigned long long GPU_ATOMIC_ADD_LONG(unsigned long long* addr, unsigned long long val) {
         return atomicAdd(addr, val);
     }   // atomic add for 64-bit counters
+
+    // overload in case compiler complains
+    __device__ inline uint64_t GPU_ATOMIC_ADD_LONG(uint64_t* addr, uint64_t val) {
+        
+        static_assert(sizeof(uint64_t) == sizeof(unsigned long long), "size mismatch");
+        
+        return atomicAdd(reinterpret_cast<unsigned long long*>(addr),
+                     static_cast<unsigned long long>(val));
+    }
 
 
     // atomic add for size_t

@@ -79,14 +79,13 @@ namespace ChanrionNeubert {
     }
 
     // OMP HERE!!!
-    GPU_HOST uint64_t getTotalFill (int rho_max, 
-        vector<uint64_t> local_cell_weights) {
+    GPU_HOST uint64_t getTotalFill (double rho_max, vector<uint64_t> local_cell_weights) {
 
         uint64_t rank_local_fill = 0;
 
         for (size_t i = 0; i < local_cell_weights.size(); i++) {
 
-            rank_local_fill += calculateFillFactor(local_cell_weights[i], rho_max);
+            rank_local_fill += calculateFillFactor(calculateDensity(local_cell_weights[i]), rho_max);
 
         }
 
@@ -108,7 +107,7 @@ namespace ChanrionNeubert {
         if (cell_count > 0) {
 
             double rho = calculateDensity(cell_weight);
-            size_t capacity = partitions::max_particles * numranks * calculateFillFactor(rho, rho_max) / global_total_fill;
+            capacity = partitions::max_particles * numranks * calculateFillFactor(rho, rho_max) / global_total_fill;
         }
         return capacity;
     }
