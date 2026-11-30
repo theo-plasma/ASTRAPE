@@ -324,7 +324,7 @@ struct InitConditions {{
 
     output_path.write_text(text)
 
-def write_slurm_script(cfg, output_path):
+def write_lumi_script(cfg, output_path):
     slurm = require(cfg, "slurm")
 
     job_name = require(slurm, "job_name")
@@ -367,6 +367,63 @@ echo "Done."
     output_path.write_text(text)
     output_path.chmod(0o755)
 
+def write_borg_script(cfg, output_path):
+    """Slurm script for borg (NVIDIA A10s, gcc-12 + nvcc build)."""
+    slurm = require(cfg, "slurm")
+
+    job_name = require(slurm, "job_name")
+    time = require(slurm, "time")
+    nodes = require(slurm, "nodes")
+    ntasks_per_node = require(slurm, "ntasks_per_node")
+    gpus_per_node = require(slurm, "gpus_per_node")
+    cpus_per_task = require(slurm, "cpus_per_task")
+
+    # Optional on borg: only written if present in the toml
+    partition = slurm.get("partition")
+    account = slurm.get("account")
+
+    ntasks = nodes * ntasks_per_node
+
+    optional = ""
+    if partition:
+        optional += f"#SBATCH --partition={partition}\n"
+    if account:
+        optional += f"#SBATCH --account={account}\n"
+
+    text = f"""#!/bin/bash
+#SBATCH --job-name={job_name}
+#SBATCH --output=output_%j.txt
+#SBATCH --error=error_%j.txt
+#SBATCH --nodes={nodes}
+#SBATCH --ntasks-per-node={ntasks_per_node}
+#SBATCH --cpus-per-task={cpus_per_task}
+#SBATCH --gres=gpu:{gpus_per_node}
+#SBATCH --time={time}
+{optional}
+export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
+
+source ./generated/experiment_args.sh
+
+echo "Running experiment: $EXPERIMENT_NAME"
+nvidia-smi -L
+srun --ntasks={ntasks} --gres=gpu:{gpus_per_node} --gpu-bind=none nvidia-smi -L
+srun --ntasks={ntasks} --ntasks-per-node={ntasks_per_node} --cpus-per-task={cpus_per_task} \\
+     --gres=gpu:{gpus_per_node} --gpu-bind=none \\
+     ./particles \\
+    --leader "$RUNTIME_LEADER" \\
+    --resample "$RUNTIME_RESAMPLE" \\
+    --chatty "$RUNTIME_CHATTY" \\
+    --output-interval "$RUNTIME_OUTPUT_INTERVAL" \\
+    --atmosphere "$ATMOSPHERE_FILE"
+
+echo "Done."
+"""
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(text)
+    output_path.chmod(0o755)
+
+
 def main():
     parser = argparse.ArgumentParser()
 
@@ -395,7 +452,16 @@ def main():
     write_init_conditions(cfg, args.experiment, init_output_path)
     write_atmosphere_ini(cfg, atmosphere_output_path)
     write_experiment_args(cfg, args.experiment, args_output_path, atmosphere_output_path)
-    write_slurm_script(cfg, script_output_path)
+    slurm_writers = {
+        "lumi": write_lumi_script,
+        "borg": write_borg_script,
+    }
+    system = require(cfg, "slurm").get("system", "lumi")
+    if system not in slurm_writers:
+        raise ValueError(
+            f"[slurm].system must be one of {tuple(slurm_writers)}, got {system!r}"
+        )
+    slurm_writers[system](cfg, script_output_path)
 
 if __name__ == "__main__":
     main()

@@ -81,8 +81,16 @@ GPU_DEVICE inline int collide(Electron* incident, Electron* secondary, Electron*
 
     if (ionized && photoionized) return 2;
     if (ionized) return 1;
-    if (photoionized) return 1;
+    if (photoionized) {
+        // for the edge case when photoionisation occurs but ionisation doesnt 
+        // (only happens when ion is out of domain)
+        // moves the photoion into the secondary slot so the right physics are written in update
+        *secondary = *photo;
+        *ion = *photoion;
+        return 1;
 
+    }
+    
     return 0;
 
 

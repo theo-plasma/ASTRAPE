@@ -94,7 +94,7 @@ namespace Collisions {
             ion->weight = incident->weight;
 
 
-            atomicAdd(&(counters->generated), 1);
+            GPU_ATOMIC_ADD_SIZE_T(&(counters->generated), static_cast<size_t>(1));
             GPU_ATOMIC_ADD_SIZE_T(&(counters->ionised_w), static_cast<size_t>(incident->weight));
 
             ionized = true;
@@ -126,7 +126,7 @@ namespace Collisions {
             incident->remaining_time = 0.0;
             incident->weight = 0;
 
-            atomicAdd(&(counters->attached), 1);
+            GPU_ATOMIC_ADD_SIZE_T(&(counters->attached), 1);
 
             attached = true;
 
@@ -160,9 +160,9 @@ namespace Collisions {
 
             bool out_of_bounds = false;
 
-            // if (x >= (InitConditions::l_x) || x < (double)0.0) out_of_bounds = true;
-            // if (y >= (InitConditions::l_y) || y < (double)0.0) out_of_bounds = true;
-            // if (z >= (InitConditions::l_z) || z < (double)0.0) out_of_bounds = true;
+            if (x >= (InitConditions::l_x) || x < (double)0.0) out_of_bounds = true;
+            if (y >= (InitConditions::l_y) || y < (double)0.0) out_of_bounds = true;
+            if (z >= (InitConditions::l_z) || z < (double)0.0) out_of_bounds = true;
 
             if (out_of_bounds) {
 
@@ -198,7 +198,7 @@ namespace Collisions {
             photoion->alive = true;
             photoion->weight = incident->weight;
 
-            atomicAdd(&(counters->generated), 1);
+            GPU_ATOMIC_ADD_SIZE_T(&(counters->generated), static_cast<size_t>(1));
             GPU_ATOMIC_ADD_SIZE_T(&(counters->photoionised_w), static_cast<size_t>(incident->weight));
 
             photoionized = true;

@@ -54,6 +54,7 @@ chatty = false
 output_interval = 10
 
 [slurm]
+system = "lumi"
 time = "48:00:00"
 nodes = 8
 ntasks_per_node = 8
