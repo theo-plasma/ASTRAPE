@@ -35,7 +35,7 @@ namespace PushAndCollide {
     GPU_KERNEL void mobilityStep(ElectronSystem electrons, IonSystem ions,
                                 CollisionInfo* info, CSContainer* cs,
                                 CollisionCounters* counters,
-                                Fields f);
+                                Fields f, size_t n_launch);
 
     GPU_KERNEL void reset(ElectronSystem electrons, double poisson_time);
 

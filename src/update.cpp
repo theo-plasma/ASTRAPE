@@ -99,9 +99,8 @@ namespace PushAndCollide {
 
     // Represents one mobility step
     // Called by the iterativeKernels
-    GPU_KERNEL void mobilityStep(ElectronSystem electrons, IonSystem ions,
-                                CollisionInfo* info, CSContainer* cs,
-                                CollisionCounters* counters, Fields f){
+    GPU_KERNEL void mobilityStep(ElectronSystem electrons, IonSystem ions, CollisionInfo* info, CSContainer* cs,
+                                CollisionCounters* counters, Fields f, size_t n_launch){
 
 
         // Get unique thread index
@@ -121,7 +120,10 @@ namespace PushAndCollide {
 
         __syncthreads();
 
-        if (id < *electrons.n) {
+        // This timestep procsses particles that existed WHEN IT WAS LAUNCHED
+        // the created particles get updated on the next one
+        // otherwise we grab particles still being written!!
+        if (id < n_launch) {
 
             // Get particle to work on
             e = electrons.get(id);
@@ -282,8 +284,13 @@ namespace PushAndCollide {
         for (int i = 0; i < iterations; i++){
 
             // Get kernel launch params (iteratively because *n changes)
-            cfg = make_launch_1d(*electrons.n);
-            GPU_LAUNCH_KERNEL(mobilityStep, cfg.grid, cfg.block, cfg.shmem, 0, electrons, ions, info, cs, counters, f);
+            GPU_DEVICE_SYNCHRONIZE();
+
+            // Get this ONCE, because *n changes
+            size_t n_launch = *electrons.n;     
+            cfg = make_launch_1d(n_launch);
+
+            GPU_LAUNCH_KERNEL(mobilityStep, cfg.grid, cfg.block, cfg.shmem, 0, electrons, ions, info, cs, counters, f, n_launch);
             
             // Check every X iteration (for performance)
             if (i % 5 == 0) {

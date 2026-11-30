@@ -49,13 +49,33 @@ rm -rf "$BUILD_DIR"/*
 mkdir -p "$GENERATED_DIR"
 mkdir -p $EXP_DIR
 
+## Which machine. Read [slurm].system from the toml (default: lumi)
+SYSTEM=$(sed -n 's/^[[:space:]]*system[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$CONFIG_FILE" | head -n1)
+SYSTEM="${SYSTEM:-lumi}"
+
 echo "Selected experiment: $EXPERIMENT"
 echo "Using config: $CONFIG_FILE"
+echo "Target system: $SYSTEM"
 
-module load cray-python/3.11
-export MPICH_GPU_SUPPORT_ENABLED=1
-export MPICH_OFI_NIC_POLICY=NUMA
-module load LUMI partition/G rocm buildtools
+case "$SYSTEM" in
+    lumi)
+        module load cray-python/3.11
+        export MPICH_GPU_SUPPORT_ENABLED=1
+        export MPICH_OFI_NIC_POLICY=NUMA
+        module load LUMI partition/G rocm buildtools
+        CMAKE_ARGS=(-DSYSTEM=lumi -DCMAKE_CXX_COMPILER=amdclang++)
+        ;;
+    borg)
+        CMAKE_ARGS=(-DSYSTEM=borg
+                    -DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12
+                    -DCMAKE_CUDA_COMPILER="$(which nvcc)" -DCMAKE_CUDA_HOST_COMPILER=g++-12
+                    -DCMAKE_CUDA_ARCHITECTURES=86)
+        ;;
+    *)
+        echo "Unknown system '$SYSTEM' in $CONFIG_FILE (expected lumi or borg)" >&2
+        exit 1
+        ;;
+esac
 
 ## Call python to set up the initconditions
 echo "Generating the experiment..."
@@ -77,14 +97,14 @@ echo "Compiling..."
 ## Compile the code
 cd "$BUILD_DIR"
 
-cmake .. -DCMAKE_CXX_COMPILER=amdclang++ > compilation.log
+cmake .. "${CMAKE_ARGS[@]}" > compilation.log
 cmake --build . -j8 >> compilation.log
 echo "Compiled astrapé!"
 
 ## Put the scripts where they need to be
 cp "$SCRIPTS_DIR/gpu-affinity.sh" "$BUILD_DIR/"
+chmod +x "$BUILD_DIR/gpu-affinity.sh"
 cp "$CONFIG_FILE" "$BUILD_DIR/experiment.toml"
-chmod +x gpu-affinity.sh
 
 echo "Removing old data..." 
 rm -rf $ROOT/output/binary/density/*
